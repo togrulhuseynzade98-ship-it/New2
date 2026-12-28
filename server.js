@@ -221,6 +221,12 @@ function checkSession(record, deviceId) {
   return { ok: true };
 }
 
+function normalizeSourceType(t) {
+  if (t === 'player') return 'player';
+  if (t === 'm3u8_direct') return 'm3u8_direct';
+  return 'm3u8';
+}
+
 function getRecordChannels(record) {
   if (Array.isArray(record.channels) && record.channels.length > 0) {
     return record.channels;
@@ -293,7 +299,7 @@ const server = http.createServer(async (req, res) => {
       if (!requireAdmin(req, res)) return;
       const body = await readJsonBody(req);
       const sourceUrl = String(body.sourceUrl || '').trim();
-      const sourceType = body.sourceType === 'player' ? 'player' : 'm3u8';
+      const sourceType = normalizeSourceType(body.sourceType);
       const title = String(body.title || 'Yayın').trim().slice(0, 80);
       if (!/^https?:\/\//i.test(sourceUrl)) {
         return sendJson(res, { error: 'Geçerli bir http/https adresi girin.' }, 400);
@@ -324,7 +330,7 @@ const server = http.createServer(async (req, res) => {
         packageChannels = body.channels
           .map((c, idx) => ({
             name: String(c.name || c.title || `Kanal ${idx + 1}`).trim().slice(0, 60),
-            sourceType: c.sourceType === 'player' ? 'player' : 'm3u8',
+            sourceType: normalizeSourceType(c.sourceType),
             sourceUrl: String(c.sourceUrl || '').trim(),
           }))
           .filter((c) => /^https?:\/\//i.test(c.sourceUrl));
@@ -333,7 +339,7 @@ const server = http.createServer(async (req, res) => {
         if (/^https?:\/\//i.test(singleUrl)) {
           packageChannels.push({
             name: String(body.title || 'Kanal 1').trim().slice(0, 60),
-            sourceType: body.sourceType === 'player' ? 'player' : 'm3u8',
+            sourceType: normalizeSourceType(body.sourceType),
             sourceUrl: singleUrl,
           });
         }
@@ -549,6 +555,14 @@ const server = http.createServer(async (req, res) => {
             embedUrl: ch.sourceUrl,
           };
         }
+        if (ch.sourceType === 'm3u8_direct') {
+          return {
+            index: idx,
+            name: ch.name || `Kanal ${idx + 1}`,
+            sourceType: 'm3u8_direct',
+            playlistUrl: ch.sourceUrl,
+          };
+        }
         return {
           index: idx,
           name: ch.name || `Kanal ${idx + 1}`,
@@ -636,7 +650,7 @@ const server = http.createServer(async (req, res) => {
 
 initStorage().finally(() => {
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`StreamLink v4 sunucusu port ${PORT} üzerinde çalışıyor.`);
+    console.log(`StreamLink v5 sunucusu port ${PORT} üzerinde çalışıyor.`);
   });
 });
 
@@ -854,7 +868,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
 <html lang="tr">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>StreamLink v4 — Yönetim Paneli</title>
+  <title>StreamLink v5 — Yönetim Paneli</title>
   <style>
     *{box-sizing:border-box}
     body{margin:0;background:#090b10;color:#f1f5f9;font-family:Inter,system-ui,sans-serif;padding:16px}
@@ -900,7 +914,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
 <body>
   <div class="container">
     <div class="card">
-      <h1>🔒 StreamLink v4 Yönetim Paneli</h1>
+      <h1>🔒 StreamLink v5 Yönetim Paneli</h1>
       <p class="muted">Çoklu Kanal Paketi (Kanal 1, Kanal 2...) · M3U8 & Web Player · Gerçek Tek Cihaz Kilidi</p>
       <label>Yönetim Şifresi (ADMIN_KEY)</label>
       <div class="row">
@@ -933,7 +947,8 @@ const ADMIN_HTML = `<!DOCTYPE html>
           <div>
             <label>Kanal Türü</label>
             <select id="sourceType">
-              <option value="m3u8">M3U8 / HLS Akışı (Gizli Proxy)</option>
+              <option value="m3u8_direct">M3U8 / HLS (Birbaşa — Limitsiz Trafik)</option>
+              <option value="m3u8">M3U8 / HLS (Tam Gizli Proxy — 5 GB Limitli)</option>
               <option value="player">Web Player Sayfası (Örn: channel.html?id=patron)</option>
             </select>
           </div>
@@ -1029,7 +1044,8 @@ const ADMIN_HTML = `<!DOCTYPE html>
             <option value="open">Bekleyenler</option>
             <option value="locked">Kilitliler</option>
             <option value="multi">Çoklu Kanal Paketleri</option>
-            <option value="m3u8">Sadece M3U8</option>
+            <option value="m3u8_direct">M3U8 (Birbaşa)</option>
+            <option value="m3u8">M3U8 (Proxy)</option>
             <option value="player">Sadece Web Player</option>
           </select>
         </div>
@@ -1180,6 +1196,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
         if (f === 'open' && item.locked) return false;
         if (f === 'locked' && !item.locked) return false;
         if (f === 'multi' && !(item.channelCount > 1)) return false;
+        if (f === 'm3u8_direct' && item.sourceType !== 'm3u8_direct') return false;
         if (f === 'm3u8' && item.sourceType !== 'm3u8') return false;
         if (f === 'player' && item.sourceType !== 'player') return false;
         if (q) {
