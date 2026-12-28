@@ -1,0 +1,12 @@
+{
+  "name": "streamlink-render",
+  "version": "1.0.0",
+  "description": "StreamLink - Tek cihaz kilidi ve gizli M3U8 proxy sunucusu (Render uyumlu, sifir bagimlilik)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
